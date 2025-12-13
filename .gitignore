@@ -1,0 +1,22 @@
+# --- Dependencies (สำคัญมาก ห้ามลืม!) ---
+node_modules
+*/node_modules
+
+# --- System Files (ของ Mac/Windows) ---
+.DS_Store
+Thumbs.db
+
+# --- Environment Variables (ความลับห้ามขึ้น Git) ---
+.env
+.env.local
+.env.*.local
+
+# --- Build Outputs (ไฟล์ที่ build แล้วไม่ต้องเอาขึ้น) ---
+dist
+build
+coverage
+
+# --- Logs ---
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
