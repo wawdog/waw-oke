@@ -1,0 +1,16 @@
+{
+  "name": "waw-oke",
+  "version": "1.0.0",
+  "description": "ระบบคาราโอเกะออนไลน์ที่ทำงานแบบ Real-time ระหว่างหน้าจอ Player (PC/TV) และ Remote Control (Mobile)",
+  "scripts": {
+    "install-all": "cd server && npm install && cd ../client && npm install",
+    
+    "server": "cd server && npm run start",
+    "client": "cd client && npm run dev -- --host", 
+    
+    "dev": "concurrently \"npm run server\" \"npm run client\" --kill-others-on-fail"
+  },
+  "devDependencies": {
+    "concurrently": "^8.0.0"
+  }
+}

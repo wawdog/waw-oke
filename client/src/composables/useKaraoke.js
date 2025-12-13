@@ -5,8 +5,8 @@ import axios from 'axios';
 
 // 🤖 สูตรเด็ด: หา IP ของเครื่อง Server อัตโนมัติ!
 // ไม่ต้องมานั่งแก้ localhost หรือ 192.168... อีกต่อไป
-const MY_IP = '192.168.1.109'; 
-const SERVER_URL = `http://${MY_IP}:3000`;
+const hostname = window.location.hostname; 
+const SERVER_URL = `http://${hostname}:3000`;
 
 const socket = io(SERVER_URL);
 
