@@ -11,47 +11,86 @@ const marqueeText = computed(() => {
   if (queue.value.length > 0) return `🎵 เพลงถัดไป: ${queue.value[0].title} ... เตรียมตัวเลย!`;
   return "✨ ยินดีต้อนรับ! สแกน QR Code เพื่อเลือกเพลงได้เลยครับ ✨";
 });
-
 const showControls = computed(() => currentVideo.value || queue.value.length > 0);
 
-onMounted(() => {
-  const tag = document.createElement('script');
-  tag.src = "https://www.youtube.com/iframe_api";
-  const firstScriptTag = document.getElementsByTagName('script')[0];
-  firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+const initPlayer = () => {
+  if (ytPlayer) return;
+  
+  ytPlayer = new YT.Player('player', {
+    height: '100%', width: '100%',
+    playerVars: { 
+      'autoplay': 1, 
+      'controls': 0,      
+      'disablekb': 1,     
+      'fs': 0,            
+      'iv_load_policy': 3,
+      'rel': 0,           
+      'modestbranding': 1,
+      'origin': window.location.origin 
+    },
+    events: {
+      'onStateChange': (e) => {
+          if (e.data === YT.PlayerState.PLAYING) isPlaying.value = true;
+          if (e.data === YT.PlayerState.PAUSED) isPlaying.value = false;
+          if (e.data === YT.PlayerState.ENDED) { isPlaying.value = false; playNext(); }
+      },
+      'onError': (e) => { if ([100, 101, 150].includes(e.data)) setTimeout(() => playNext(), 1000); }
+    }
+  });
+};
 
-  window.onYouTubeIframeAPIReady = () => {
-    ytPlayer = new YT.Player('player', {
-      height: '100%', width: '100%',
-      playerVars: { 'autoplay': 1, 'controls': 1, 'origin': window.location.origin },
-      events: {
-        'onStateChange': (e) => {
-            if (e.data === YT.PlayerState.PLAYING) isPlaying.value = true;
-            if (e.data === YT.PlayerState.PAUSED) isPlaying.value = false;
-            if (e.data === YT.PlayerState.ENDED) { isPlaying.value = false; playNext(); }
-        },
-        'onError': (e) => { if ([100, 101, 150].includes(e.data)) setTimeout(() => playNext(), 1000); }
-      }
-    });
-  };
+onMounted(() => {
+  if (window.YT && window.YT.Player) {
+    initPlayer();
+  } else {
+    const tag = document.createElement('script');
+    tag.src = "https://www.youtube.com/iframe_api";
+    const firstScriptTag = document.getElementsByTagName('script')[0];
+    firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+    window.onYouTubeIframeAPIReady = initPlayer;
+  }
 });
 
 const togglePlay = () => {
-  if (!ytPlayer) return;
+  if (!ytPlayer || typeof ytPlayer.getPlayerState !== 'function') return;
   if (!currentVideo.value && queue.value.length > 0) { playNext(); return; }
-  ytPlayer.getPlayerState() === 1 ? (ytPlayer.pauseVideo(), isPlaying.value = false) : (ytPlayer.playVideo(), isPlaying.value = true);
+
+  const state = ytPlayer.getPlayerState();
+  if (state === 1) { 
+    ytPlayer.pauseVideo(); isPlaying.value = false;
+  } else {
+    ytPlayer.playVideo(); isPlaying.value = true;
+  }
 };
+
+defineExpose({ togglePlay });
 
 watch(currentVideo, (newVal) => {
     if (newVal && ytPlayer && ytPlayer.loadVideoById) {
-        ytPlayer.loadVideoById(newVal.id); isPlaying.value = true;
+        // ❌ ของเดิม: ytPlayer.loadVideoById(newVal.id);
+        
+        // ✅ ของใหม่: เช็คทั้ง 2 แบบ (ถ้าไม่มี id ให้ใช้ videoId)
+        const videoId = newVal.id || newVal.videoId; 
+        
+        if (videoId) {
+            ytPlayer.loadVideoById(videoId);
+            isPlaying.value = true;
+        } else {
+            console.error("Video ID not found!", newVal);
+            playNext(); // ถ้าหาไม่เจอจริงๆ ให้ข้ามเพลงไปเลย
+        }
     }
 });
 </script>
 
 <template>
   <div class="video-section">
-    <div class="video-wrapper"><div id="player"></div></div>
+    <div class="video-wrapper">
+      <div id="player"></div>
+      
+      <div class="click-blocker"></div> 
+    </div>
+
     <div class="marquee-container"><div class="marquee-text">{{ marqueeText }}</div></div>
     
     <div class="now-playing-bar" v-if="showControls">
@@ -68,9 +107,22 @@ watch(currentVideo, (newVal) => {
 </template>
 
 <style scoped>
-/* CSS Player เดิม */
-.video-section { flex: 0 0 auto; background: #000; position: relative; }
+.video-section { flex: 0 0 auto; background: #000; position: relative; width: 100%; }
 .video-wrapper { position: relative; width: 100%; height: 0; padding-bottom: 56.25%; background: #000; }
+
+/* 🛡️ CSS เกราะป้องกัน */
+.click-blocker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 10; /* บัง YouTube ไว้ */
+  background: transparent; 
+  /* pointer-events: auto; <-- ค่า default คือรับคลิกอยู่แล้ว (ไม่ต้องใส่ก็ได้) */
+}
+
+/* ... CSS เดิม ... */
 .marquee-container { background: #000; color: #00ff9d; padding: 5px 0; overflow: hidden; white-space: nowrap; font-family: 'Courier New', monospace; font-weight: bold; }
 .marquee-text { display: inline-block; padding-left: 100%; animation: marquee-scroll 20s linear infinite; }
 .now-playing-bar { padding: 10px 15px; background: #151515; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #333; }
