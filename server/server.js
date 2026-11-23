@@ -21,6 +21,8 @@ const io = new Server(server, {
 // --- Memory ชั่วคราว (เก็บคิวเพลงไว้ที่ Server เลย มือถือเครื่องไหนเข้าก็เห็นเหมือนกัน) ---
 let globalQueue = [];
 let currentPlaying = null;
+const stageSockets = new Set(); // จอร้องแยกที่เปิดอยู่ (?view=stage)
+let playerState = { isPlaying: false, volume: 100 }; // สถานะล่าสุดจากจอที่เล่นจริง (ไว้ส่งให้รีโมตที่เพิ่งเข้ามา)
 
 // --- API สำหรับค้นหาเพลง ---
 app.get('/api/search', async (req, res) => {
@@ -47,23 +49,28 @@ io.on('connection', (socket) => {
     console.log('User connected:', socket.id);
 
     // 1. พอใครเข้ามาใหม่ ส่ง State ปัจจุบันไปให้ดู (Sync ข้อมูล)
-    socket.emit('sync-state', { queue: globalQueue, current: currentPlaying });
+    socket.emit('sync-state', { queue: globalQueue, current: currentPlaying, stageCount: stageSockets.size, playerState });
 
     // 2. รับคำสั่ง "เพิ่มเพลง" จากมือถือ
     socket.on('add-to-queue', (video) => {
-        globalQueue.push(video);
+        // ใส่ qid ไว้ระบุแต่ละรายการในคิว (เพลงเดียวกันอาจถูกจองซ้ำได้)
+        globalQueue.push({ ...video, qid: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` });
         // กระจายบอกทุกเครื่องว่า "เฮ้ย คิวอัปเดตนะ"
         io.emit('update-queue', globalQueue);
     });
 
     // 3. รับคำสั่ง "เล่นเพลงถัดไป" (จาก Player หรือกดข้าม)
-    socket.on('play-next', () => {
+    //    endedQid = เพลงที่จบเอง -> ถ้าไม่ใช่เพลงปัจจุบันแล้ว แปลว่ามีจออื่นสั่งข้ามไปก่อน ให้เมิน (กันข้ามซ้ำ)
+    socket.on('play-next', (payload) => {
+        const endedQid = payload && payload.endedQid; // payload อาจเป็น null ได้ (socket.io แปลง undefined เป็น null)
+        if (endedQid && currentPlaying && currentPlaying.qid !== endedQid) return;
         if (globalQueue.length > 0) {
             currentPlaying = globalQueue.shift(); // ดึงตัวแรกออก
             io.emit('play-video', currentPlaying); // สั่ง Player ให้เล่น
             io.emit('update-queue', globalQueue);  // อัปเดตคิวที่เหลือ
         } else {
             currentPlaying = null;
+            playerState = { ...playerState, isPlaying: false };
             io.emit('stop-video'); // คิวหมดแล้ว
         }
     });
@@ -72,6 +79,40 @@ io.on('connection', (socket) => {
     socket.on('remove-queue-item', (index) => {
         globalQueue.splice(index, 1);
         io.emit('update-queue', globalQueue);
+    });
+
+    // 5. รับคำสั่ง "สลับ/ย้ายตำแหน่งเพลงในคิว" (from -> to)
+    socket.on('move-queue-item', (payload) => {
+        const { from, to } = payload || {};
+        const len = globalQueue.length;
+        if (!Number.isInteger(from) || !Number.isInteger(to)) return;
+        if (from < 0 || from >= len || to < 0 || to >= len || from === to) return;
+        const [item] = globalQueue.splice(from, 1);
+        globalQueue.splice(to, 0, item);
+        io.emit('update-queue', globalQueue);
+    });
+
+    // 6. จอร้องแยก: ลงทะเบียน / หลุดออก -> บอกทุกเครื่องว่ามีจอร้องเปิดอยู่กี่จอ
+    socket.on('register-stage', () => {
+        stageSockets.add(socket.id);
+        io.emit('stage-status', stageSockets.size);
+    });
+    socket.on('disconnect', () => {
+        if (stageSockets.delete(socket.id)) io.emit('stage-status', stageSockets.size);
+    });
+
+    // 7. รีโมต play/pause/restart/เสียง -> ส่งต่อให้จอที่เล่นจริง, และส่งสถานะกลับไปให้จออื่นแสดงผล
+    socket.on('player-control', (action) => {
+        if (['toggle', 'play', 'pause', 'restart', 'vol-up', 'vol-down'].includes(action)) io.emit('player-control', action);
+    });
+    socket.on('player-state', (state) => {
+        if (!state) return;
+        const vol = Number(state.volume);
+        playerState = {
+            isPlaying: !!state.isPlaying,
+            volume: Number.isFinite(vol) ? Math.max(0, Math.min(100, vol)) : playerState.volume
+        };
+        socket.broadcast.emit('player-state', playerState);
     });
 });
 
