@@ -73,13 +73,16 @@ socket.on('player-state', (state) => {
     if (typeof state.volume === 'number') volume.value = state.volume;
 });
 
+let latestSearch = 0; // กันผลค้นหาเก่าที่ตอบช้ามาทับผลล่าสุด
+
 export function useKaraoke() {
 
     const searchSong = async (keyword) => {
+        const id = ++latestSearch;
         try {
             // ยิงไปที่ IP เดียวกับ Socket
             const res = await axios.get(`${SERVER_URL}/api/search`, { params: { q: keyword } });
-            searchResults.value = res.data;
+            if (id === latestSearch) searchResults.value = res.data;
         } catch (e) {
             console.error("Search error:", e);
         }

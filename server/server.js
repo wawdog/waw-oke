@@ -24,20 +24,52 @@ let currentPlaying = null;
 const stageSockets = new Set(); // จอร้องแยกที่เปิดอยู่ (?view=stage)
 let playerState = { isPlaying: false, volume: 100 }; // สถานะล่าสุดจากจอที่เล่นจริง (ไว้ส่งให้รีโมตที่เพิ่งเข้ามา)
 
+// --- กันยิง YouTube รัวๆ (ใช้ร่วมกันทุกเครื่อง) ---
+const SEARCH_CACHE_TTL = 60 * 60 * 1000; // คำเดิมภายใน 1 ชม. ใช้ผลเดิม
+const SEARCH_CACHE_MAX = 200;
+const YOUTUBE_MIN_GAP = 1500; // เว้นระยะระหว่างการยิงแต่ละครั้ง (ms)
+const searchCache = new Map(); // keyword -> { videos, expires }
+const pendingSearches = new Map(); // keyword -> Promise (คำเดียวกันที่กำลังค้นหาอยู่ ให้รอผลร่วมกัน)
+let nextYoutubeAt = 0;
+
+async function fetchVideos(keyword) {
+    const now = Date.now();
+    const startAt = Math.max(now, nextYoutubeAt);
+    nextYoutubeAt = startAt + YOUTUBE_MIN_GAP; // จองคิวไว้เลย คนถัดไปจะได้ต่อท้าย
+    if (startAt > now) await new Promise(resolve => setTimeout(resolve, startAt - now));
+
+    // Search: ชื่อเพลง + คำว่า karaoke (ตามสูตรพี่วาว)
+    const r = await yts(keyword + " karaoke");
+    // กรองเอาเฉพาะ Video และตัดมาแค่ 10-20 อันพอ (ประหยัดแรม)
+    const videos = r.videos.slice(0, 20).map(v => ({
+        id: v.videoId,
+        title: v.title,
+        thumbnail: v.thumbnail,
+        duration: v.timestamp
+    }));
+    if (videos.length > 0) {
+        searchCache.delete(keyword);
+        searchCache.set(keyword, { videos, expires: Date.now() + SEARCH_CACHE_TTL });
+        if (searchCache.size > SEARCH_CACHE_MAX) searchCache.delete(searchCache.keys().next().value);
+    }
+    return videos;
+}
+
+function searchVideos(keyword) {
+    const cached = searchCache.get(keyword);
+    if (cached && cached.expires > Date.now()) return Promise.resolve(cached.videos);
+    if (!pendingSearches.has(keyword)) {
+        pendingSearches.set(keyword, fetchVideos(keyword).finally(() => pendingSearches.delete(keyword)));
+    }
+    return pendingSearches.get(keyword);
+}
+
 // --- API สำหรับค้นหาเพลง ---
 app.get('/api/search', async (req, res) => {
     try {
-        const keyword = req.query.q;
-        // Search: ชื่อเพลง + คำว่า karaoke (ตามสูตรพี่วาว)
-        const r = await yts(keyword + " karaoke");
-        // กรองเอาเฉพาะ Video และตัดมาแค่ 10-20 อันพอ (ประหยัดแรม)
-        const videos = r.videos.slice(0, 20).map(v => ({
-            id: v.videoId,
-            title: v.title,
-            thumbnail: v.thumbnail,
-            duration: v.timestamp
-        }));
-        res.json(videos);
+        const keyword = String(req.query.q || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        if (!keyword) return res.json([]);
+        res.json(await searchVideos(keyword));
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Search failed' });

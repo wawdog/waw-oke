@@ -30,27 +30,38 @@ const appendText = (char) => {
 // เปิดเผยฟังก์ชันให้ App.vue มองเห็น
 defineExpose({ focusInput, appendText });
 
-// หยุดพิมพ์ครบ 2 วิ -> ค้นหาให้อัตโนมัติ (เหมือนกด Enter)
-const AUTO_SEARCH_DELAY = 2000;
+// หยุดพิมพ์ครู่เดียว -> ค้นหาให้อัตโนมัติ (ฝั่ง server มี cache + เว้นจังหวะยิง YouTube อีกชั้น)
+const AUTO_SEARCH_DELAY = 800;
+const AUTO_SEARCH_MIN_CHARS = 2;
 let autoSearchTimer = null;
 let lastSearched = '';
+let searchId = 0;
 
-const handleSearch = async () => {
-  clearTimeout(autoSearchTimer); // กด Enter เองแล้ว ไม่ต้องค้นหาซ้ำ
-  if (!searchText.value.trim()) return;
-  lastSearched = searchText.value.trim();
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-  
+const runSearch = async () => {
+  clearTimeout(autoSearchTimer);
+  const keyword = searchText.value.trim();
+  if (!keyword) return;
+  if (isSearching.value && keyword === lastSearched) return; // คำนี้กำลังค้นหาอยู่แล้ว
+  lastSearched = keyword;
+
+  const id = ++searchId;
   isSearching.value = true;
-  try { await searchSong(searchText.value); } finally { isSearching.value = false; }
+  try { await searchSong(keyword); } finally { if (id === searchId) isSearching.value = false; }
+}
+
+// กด Enter / ปุ่มค้นหาเอง -> หุบคีย์บอร์ดด้วย (แบบอัตโนมัติไม่หุบ จะได้พิมพ์ต่อได้)
+const handleSearch = () => {
+  if (!searchText.value.trim()) return;
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  runSearch();
 }
 
 watch(searchText, (text) => {
   clearTimeout(autoSearchTimer);
   const keyword = text.trim();
   if (!keyword) { lastSearched = ''; return; }
-  if (keyword === lastSearched) return;
-  autoSearchTimer = setTimeout(handleSearch, AUTO_SEARCH_DELAY);
+  if (keyword === lastSearched || keyword.length < AUTO_SEARCH_MIN_CHARS) return;
+  autoSearchTimer = setTimeout(runSearch, AUTO_SEARCH_DELAY);
 });
 onUnmounted(() => clearTimeout(autoSearchTimer));
 
@@ -70,7 +81,6 @@ const handleAddToQueue = (video) => {
         type="search" 
         :value="searchText"
         @input="searchText = $event.target.value"
-        :disabled="isSearching"
         placeholder="พิมพ์เพื่อค้นหา..." 
         @keyup.enter="handleSearch"
       />
