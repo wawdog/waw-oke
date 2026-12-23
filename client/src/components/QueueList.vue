@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onUnmounted } from 'vue';
 import { useKaraoke } from '../composables/useKaraoke';
-const { queue, removeQueueItem, moveQueueItem, searchResults, isMobile } = useKaraoke();
+const { queue, removeQueueItem, moveQueueItem, isMobile } = useKaraoke();
 
 // --- Drag & Drop สลับคิว ---
 const dragIndex = ref(null);
@@ -86,7 +86,7 @@ onUnmounted(() => endTouchDrag(false));
 </script>
 
 <template>
-  <div class="queue-section" ref="sectionRef" v-show="searchResults.length === 0">
+  <div class="queue-section" ref="sectionRef">
     <div class="queue-header">
        <h3>📋 คิวเพลง ({{ queue.length }})</h3>
     </div>
@@ -125,7 +125,7 @@ onUnmounted(() => endTouchDrag(false));
 </template>
 
 <style scoped>
-.queue-section { flex: 1; overflow-y: auto; padding: 15px; background: rgba(0,0,0,0.2); }
+.queue-section { color-scheme: dark; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.25) transparent; flex: 1; overflow-y: auto; padding: 15px; background: rgba(0,0,0,0.2); }
 .queue-header h3 { margin: 0 0 10px 0; color: #ff00cc; letter-spacing: 1px; }
 .song-list { list-style: none; padding: 0; margin: 0; }
 .song-list li { display: flex; align-items: center; gap: 10px; padding: 8px; margin-bottom: 8px; background: rgba(255,255,255,0.05); border-radius: 8px; cursor: grab; border: 1px solid transparent; transition: background 0.15s, border-color 0.15s, opacity 0.15s; }

@@ -88,9 +88,14 @@ export function useKaraoke() {
         }
     };
 
+    const clearSearch = () => {
+        latestSearch++; // ผลที่ยังค้างอยู่ ไม่ต้องเอามาแสดงแล้ว
+        searchResults.value = [];
+    };
+
     const addToQueue = (video) => {
         socket.emit('add-to-queue', video);
-        searchResults.value = [];
+        clearSearch();
     };
 
     // endedQid: ใส่มาเมื่อเพลงจบเอง เพื่อกันหลายจอสั่งข้ามซ้ำ
@@ -140,6 +145,7 @@ export function useKaraoke() {
         isOutput,
         stageCount,
         searchSong,
+        clearSearch,
         addToQueue,
         playNext,
         removeQueueItem,

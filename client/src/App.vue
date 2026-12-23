@@ -101,9 +101,9 @@ watch(isRemote, (remote) => {
 
 <style scoped>
 .app-container { display: flex; height: 100vh; background: linear-gradient(135deg, #0f0c29, #302b63, #24243e); color: #fff; font-family: 'Prompt', sans-serif; overflow: hidden; }
-.left-panel { flex: 0 0 30%; border-right: 1px solid rgba(255,255,255,0.1); display: flex; flex-direction: column; background: rgba(0,0,0,0.9); backdrop-filter: blur(10px); z-index: 30; transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); width: 30%; opacity: 1; position: relative; }
+.left-panel { flex: 0 0 max(30%, 380px); border-right: 1px solid rgba(255,255,255,0.1); display: flex; flex-direction: column; background: rgba(0,0,0,0.9); backdrop-filter: blur(10px); z-index: 30; transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); width: max(30%, 380px); opacity: 1; position: relative; }
 .left-panel.collapsed { flex: 0 0 0%; width: 0%; padding: 0; border: none; opacity: 0; overflow: hidden; }
-.btn-close-panel { position: absolute; top: 10px; right: 10px; background: #ff4757; color: white; border: none; border-radius: 20px; padding: 5px 12px; cursor: pointer; z-index: 20; font-weight: bold; font-size: 0.8rem; }
+.btn-close-panel { order: -1; align-self: flex-end; margin: 12px 16px 0 0; background: #ff4757; color: white; border: none; border-radius: 20px; padding: 5px 12px; cursor: pointer; z-index: 20; font-weight: bold; font-size: 0.8rem; }
 .right-panel { flex: 1; display: flex; flex-direction: column; background: rgba(0,0,0,0.4); position: relative; overflow: hidden; }
 .content-row { display: flex; flex: 1; width: 100%; height: 100%; overflow: hidden; }
 .main-col { flex: 1; position: relative; min-width: 0; display: flex; flex-direction: column; }
