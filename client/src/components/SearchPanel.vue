@@ -1,5 +1,5 @@
 <script setup>
-import { ref, nextTick } from 'vue';
+import { ref, watch, nextTick, onUnmounted } from 'vue';
 import { useKaraoke } from '../composables/useKaraoke';
 import QrcodeVue from 'qrcode.vue';
 
@@ -30,13 +30,29 @@ const appendText = (char) => {
 // เปิดเผยฟังก์ชันให้ App.vue มองเห็น
 defineExpose({ focusInput, appendText });
 
+// หยุดพิมพ์ครบ 2 วิ -> ค้นหาให้อัตโนมัติ (เหมือนกด Enter)
+const AUTO_SEARCH_DELAY = 2000;
+let autoSearchTimer = null;
+let lastSearched = '';
+
 const handleSearch = async () => {
+  clearTimeout(autoSearchTimer); // กด Enter เองแล้ว ไม่ต้องค้นหาซ้ำ
   if (!searchText.value.trim()) return;
+  lastSearched = searchText.value.trim();
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   
   isSearching.value = true;
   try { await searchSong(searchText.value); } finally { isSearching.value = false; }
 }
+
+watch(searchText, (text) => {
+  clearTimeout(autoSearchTimer);
+  const keyword = text.trim();
+  if (!keyword) { lastSearched = ''; return; }
+  if (keyword === lastSearched) return;
+  autoSearchTimer = setTimeout(handleSearch, AUTO_SEARCH_DELAY);
+});
+onUnmounted(() => clearTimeout(autoSearchTimer));
 
 const handleAddToQueue = (video) => {
   addToQueue(video);
@@ -52,7 +68,8 @@ const handleAddToQueue = (video) => {
       <input 
         ref="inputRef"
         type="search" 
-        v-model="searchText" 
+        :value="searchText"
+        @input="searchText = $event.target.value"
         :disabled="isSearching"
         placeholder="พิมพ์เพื่อค้นหา..." 
         @keyup.enter="handleSearch"
